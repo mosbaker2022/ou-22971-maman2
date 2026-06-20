@@ -1,0 +1,96 @@
+version: '3.8'
+
+services:
+  ray-head:
+    image: rayproject/ray:latest-py312
+    container_name: ray-head
+    command: >
+      ray start --head 
+      --port=6379 
+      --dashboard-host=0.0.0.0 
+      --dashboard-port=8265
+      --num-cpus=2
+      --block
+    ports:
+      - "8265:8265"  # Ray Dashboard
+      - "10001:10001"  # Ray Client
+      - "6379:6379"  # Redis
+    volumes:
+      - ./:/app
+      - ./prepared:/app/prepared
+      - ./results:/app/results
+    working_dir: /app
+    environment:
+      - RAY_DEDUP_LOGS=0
+    networks:
+      - ray-network
+
+  ray-worker-1:
+    image: rayproject/ray:latest-py312
+    container_name: ray-worker-1
+    command: >
+      ray start 
+      --address=ray-head:6379 
+      --num-cpus=2
+      --block
+    volumes:
+      - ./:/app
+      - ./prepared:/app/prepared
+      - ./results:/app/results
+    working_dir: /app
+    depends_on:
+      - ray-head
+    networks:
+      - ray-network
+
+  ray-worker-2:
+    image: rayproject/ray:latest-py312
+    container_name: ray-worker-2
+    command: >
+      ray start 
+      --address=ray-head:6379 
+      --num-cpus=2
+      --block
+    volumes:
+      - ./:/app
+      - ./prepared:/app/prepared
+      - ./results:/app/results
+    working_dir: /app
+    depends_on:
+      - ray-head
+    networks:
+      - ray-network
+
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+    networks:
+      - ray-network
+
+  grafana:
+    image: grafana/grafana:latest
+    container_name: grafana
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+      - GF_USERS_ALLOW_SIGN_UP=false
+    volumes:
+      - grafana-storage:/var/lib/grafana
+    depends_on:
+      - prometheus
+    networks:
+      - ray-network
+
+networks:
+  ray-network:
+    driver: bridge
+
+volumes:
+  grafana-storage:
